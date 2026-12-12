@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMBERFALL DECK — a roguelike deckbuilder</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif; color: #f3e9d2;
+    background:
+      radial-gradient(1100px 520px at 78% -10%, rgba(255,122,60,.34), transparent 60%),
+      radial-gradient(800px 600px at 8% 110%, rgba(180,60,30,.28), transparent 60%),
+      linear-gradient(180deg, #1a0f14 0%, #241118 46%, #120a10 100%);
+  }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  button { font-family: inherit; cursor: pointer; }
+  .topbar {
+    height: 52px; flex: 0 0 52px; display: flex; align-items: center; gap: 18px;
+    padding: 0 18px; background: rgba(10,6,8,.72); border-bottom: 1px solid #6b3a26;
+    font-size: 17px; letter-spacing: .04em; z-index: 5;
+  }
+  .topbar .logo { font-size: 21px; font-weight: bold; color: #ffb35c; letter-spacing: .14em; }
+  .topbar .stat b { color: #ffd166; }
+  .topbar .spacer { flex: 1; }
+  .relic-row { display: flex; gap: 6px; align-items: center; }
+  .relic {
+    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: radial-gradient(circle at 35% 30%, #5a3a22, #2a1a12); border: 1px solid #c98a4b;
+    font-size: 18px; color: #ffd9a0;
+  }
+  .potion {
+    height: 34px; padding: 0 10px; border-radius: 17px; border: 1px solid #7fd4c1;
+    background: rgba(20,50,48,.8); color: #c9f5ec; font-size: 15px;
+  }
+  .potion:hover { background: rgba(35,90,84,.9); }
+  .ghost-btn {
+    padding: 7px 14px; border-radius: 8px; border: 1px solid #8a5a34;
+    background: rgba(42,26,18,.85); color: #f3e9d2; font-size: 15px;
+  }
+  .ghost-btn:hover { border-color: #ffb35c; color: #ffd9a0; }
+  .stage { flex: 1; position: relative; overflow: hidden; }
+  /* ---------- combat ---------- */
+  .battlefield { position: absolute; inset: 0 0 218px 0; display: flex; }
+  .player-side { width: 270px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  .witch {
+    width: 150px; height: 190px; border-radius: 46% 46% 18px 18px; position: relative;
+    background: radial-gradient(circle at 50% 26%, #ffd9a0 0 16%, #7a2e3f 17% 42%, #3d1626 78%);
+    border: 2px solid #c98a4b; box-shadow: 0 18px 44px rgba(0,0,0,.6), 0 0 54px rgba(255,122,60,.35);
+    display: grid; place-items: center; font-size: 74px; color: #fff3d6; text-shadow: 0 4px 18px #000;
+  }
+  .nameplate { text-align: center; font-size: 18px; letter-spacing: .08em; }
+  .hpbar { width: 210px; height: 20px; border: 1px solid #000; border-radius: 10px; background: #3a0f14; overflow: hidden; position: relative; }
+  .hpbar > div { height: 100%; background: linear-gradient(90deg, #c62f3b, #ff7a5c); }
+  .hpbar span { position: absolute; inset: 0; text-align: center; font-size: 14px; line-height: 19px; color: #fff; text-shadow: 0 1px 3px #000; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; min-height: 26px; }
+  .chip { padding: 2px 9px; border-radius: 12px; font-size: 14px; background: rgba(0,0,0,.55); border: 1px solid #8a5a34; }
+  .chip.burn { border-color: #ff7a3c; color: #ffb35c; }
+  .chip.block { border-color: #57c7e3; color: #aee6f5; }
+  .enemies { flex: 1; display: flex; align-items: center; justify-content: center; gap: 44px; padding-right: 190px; }
+  .enemy { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 210px; }
+  .intent {
+    padding: 5px 16px; border-radius: 16px; font-size: 20px; font-weight: bold;
+    background: rgba(90,16,20,.92); border: 2px solid #ff5c5c; color: #ffe1d6;
+    box-shadow: 0 4px 18px rgba(0,0,0,.5);
+  }
+  .intent.defend { background: rgba(18,52,66,.92); border-color: #57c7e3; color: #d9f4fd; }
+  .intent.buff { background: rgba(66,44,8,.92); border-color: #ffd166; color: #fff3cf; }
+  .intent.debuff { background: rgba(48,22,72,.92); border-color: #b48ce8; color: #ecdefc; }
+  .intent small { display: block; font-size: 11px; letter-spacing: .22em; text-align: center; opacity: .85; }
+  .enemy-art {
+    width: 148px; height: 168px; border-radius: 44% 44% 16px 16px; display: grid; place-items: center;
+    font-size: 88px; border: 2px solid; text-shadow: 0 6px 22px #000;
+    box-shadow: 0 18px 44px rgba(0,0,0,.65); transition: transform .12s;
+  }
+  .enemy.targetable .enemy-art { cursor: pointer; }
+  .enemy.targetable:hover .enemy-art { transform: scale(1.05); }
+  .enemy.dead { opacity: .28; filter: grayscale(1); }
+  .enemy.boss .enemy-art { width: 196px; height: 222px; font-size: 118px; }
+  .enemy .hpbar { width: 190px; }
+  .side-panel {
+    position: absolute; right: 0; top: 0; bottom: 218px; width: 196px;
+    background: rgba(10,6,8,.55); border-left: 1px solid #6b3a26; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .side-panel h3 { font-size: 13px; letter-spacing: .24em; color: #ffb35c; }
+  .minimap { display: flex; flex-direction: column-reverse; gap: 3px; }
+  .minimap .mrow { display: flex; justify-content: center; gap: 8px; }
+  .minimap .mnode {
+    width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 12px; background: #2a1a12; border: 1px solid #6b3a26; color: #c9b896;
+  }
+  .minimap .mnode.done { background: #5a3a22; color: #ffd9a0; }
+  .minimap .mnode.here { border-color: #ffd166; color: #ffd166; box-shadow: 0 0 10px rgba(255,209,102,.8); }
+  .combat-log { flex: 1; overflow: hidden; font-size: 13.5px; line-height: 1.45; color: #d8c9a8; }
+  .combat-log div:last-child { color: #ffd9a0; }
+  .hand-zone {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 218px;
+    background: linear-gradient(180deg, transparent, rgba(8,4,6,.88) 34%);
+    display: flex; align-items: flex-end; padding: 0 18px 12px;
+  }
+  .energy-orb {
+    width: 104px; height: 104px; border-radius: 50%; flex: 0 0 104px; margin-bottom: 26px;
+    background: radial-gradient(circle at 35% 30%, #ffe9a8, #ff7a3c 52%, #8a2e12);
+    border: 3px solid #ffd166; display: grid; place-items: center; text-align: center;
+    color: #2a1206; box-shadow: 0 0 44px rgba(255,140,60,.65);
+  }
+  .energy-orb b { font-size: 40px; line-height: 1; display: block; }
+  .energy-orb small { font-size: 11px; letter-spacing: .26em; font-weight: bold; }
+  .pile { width: 86px; text-align: center; margin-bottom: 22px; font-size: 14px; color: #d8c9a8; }
+  .pile .stack {
+    width: 62px; height: 86px; margin: 0 auto 5px; border-radius: 8px; display: grid; place-items: center;
+    font-size: 30px; background: linear-gradient(150deg, #4a2432, #241118); border: 2px solid #8a5a34;
+  }
+  .pile b { font-size: 21px; color: #ffd166; }
+  .hand { flex: 1; display: flex; justify-content: center; align-items: flex-end; }
+  .card {
+    width: 148px; height: 204px; border-radius: 13px; position: relative; flex: 0 0 148px;
+    margin: 0 -7px; padding: 10px 11px; text-align: center; color: #241118;
+    background: linear-gradient(165deg, #f7ecd2, #e3cf9f 70%, #cdb27e);
+    border: 3px solid; box-shadow: 0 14px 30px rgba(0,0,0,.6);
+    transition: transform .13s; transform-origin: 50% 100%;
+  }
+  .hand .card:hover, .hand .card.selected { transform: translateY(-26px) scale(1.07); z-index: 4; }
+  .card.unaffordable { filter: saturate(.35) brightness(.72); }
+  .card .cost {
+    position: absolute; top: -11px; left: -11px; width: 40px; height: 40px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffe9a8, #ff7a3c 60%, #8a2e12);
+    border: 2px solid #fff3d6; display: grid; place-items: center;
+    font-size: 21px; font-weight: bold; color: #2a1206;
+  }
+  .card h4 { font-size: 16.5px; line-height: 1.12; min-height: 37px; padding: 0 8px; }
+  .card .art {
+    height: 62px; border-radius: 8px; display: grid; place-items: center; font-size: 42px;
+    color: #fff3d6; text-shadow: 0 3px 12px #000; margin: 3px 0 6px;
+  }
+  .card .type { font-size: 11.5px; letter-spacing: .2em; font-weight: bold; }
+  .card p { font-size: 14.5px; line-height: 1.28; margin-top: 4px; }
+  .end-turn {
+    flex: 0 0 128px; margin-bottom: 44px; padding: 16px 8px; border-radius: 12px;
+    background: linear-gradient(180deg, #c62f3b, #7a1622); border: 2px solid #ffb35c;
+    color: #fff3d6; font-size: 19px; font-weight: bold; letter-spacing: .06em;
+    box-shadow: 0 10px 28px rgba(0,0,0,.55);
+  }
+  .end-turn:hover { filter: brightness(1.15); }
+  /* ---------- generic screens ---------- */
+  .screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 28px; text-align: center; }
+  .screen h1 { font-size: 64px; letter-spacing: .16em; color: #ffb35c; text-shadow: 0 6px 34px rgba(255,122,60,.5); }
+  .screen h2 { font-size: 40px; letter-spacing: .1em; color: #ffd9a0; }
+  .screen .sub { font-size: 19px; color: #d8c9a8; max-width: 860px; line-height: 1.5; }
+  .big-btn {
+    padding: 15px 42px; border-radius: 12px; font-size: 21px; font-weight: bold;
+    background: linear-gradient(180deg, #ff8a3c, #b84a14); border: 2px solid #ffd166; color: #2a1206;
+  }
+  .big-btn:hover { filter: brightness(1.12); }
+  .asc-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: 1020px; }
+  .asc {
+    width: 158px; padding: 12px 10px; border-radius: 12px; text-align: center;
+    background: rgba(26,15,20,.85); border: 2px solid #6b3a26; color: #f3e9d2;
+  }
+  .asc b { display: block; font-size: 16px; color: #ffb35c; margin-bottom: 5px; }
+  .asc span { font-size: 13px; color: #d8c9a8; line-height: 1.35; display: block; }
+  .asc.picked { border-color: #ffd166; box-shadow: 0 0 22px rgba(255,209,102,.4); }
+  .draft-row { display: flex; gap: 26px; justify-content: center; }
+  .draft-row .card { margin: 0; width: 176px; height: 244px; flex-basis: 176px; cursor: pointer; }
+  .draft-row .card:hover { transform: translateY(-12px) scale(1.04); }
+  .draft-row .card h4 { font-size: 19px; }
+  .draft-row .card .art { height: 80px; font-size: 54px; }
+  .draft-row .card p { font-size: 16px; }
+  .reward-line { font-size: 21px; color: #ffd166; }
+  /* ---------- map ---------- */
+  .map-wrap { flex: 1; position: relative; padding: 14px 40px 20px; }
+  .map-title { text-align: center; }
+  .map-title h2 { font-size: 31px; letter-spacing: .14em; color: #ffb35c; }
+  .map-title p { color: #d8c9a8; font-size: 16px; margin-top: 3px; }
+  .map-board { position: relative; height: calc(100% - 74px); margin-top: 8px; }
+  .map-board svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .map-node {
+    position: absolute; transform: translate(-50%, -50%); width: 45px; height: 45px;
+    border-radius: 50%; display: grid; place-items: center; font-size: 21px;
+    background: radial-gradient(circle at 35% 30%, #4a2c1c, #1e1116);
+    border: 2px solid #8a5a34; color: #f3e9d2; z-index: 2;
+  }
+  .map-node small { position: absolute; top: 47px; font-size: 11.5px; letter-spacing: .12em; color: #d8c9a8; white-space: nowrap; }
+  .map-node.done { opacity: .45; }
+  .map-node.reachable { border-color: #ffd166; box-shadow: 0 0 20px rgba(255,209,102,.65); cursor: pointer; }
+  .map-node.reachable:hover { transform: translate(-50%,-50%) scale(1.14); }
+  .map-node.here { border-color: #7fd4c1; box-shadow: 0 0 20px rgba(127,212,193,.8); }
+  .map-node.boss-node { width: 72px; height: 72px; font-size: 38px; border-color: #ff5c5c; }
+  /* ---------- shop / rest / event / deck ---------- */
+  .panel-row { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; max-width: 1180px; }
+  .shop-item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .price-btn {
+    padding: 8px 20px; border-radius: 9px; font-size: 16px; font-weight: bold;
+    background: rgba(66,44,8,.9); border: 1px solid #ffd166; color: #ffe9a8;
+  }
+  .price-btn:disabled { opacity: .4; cursor: default; }
+  .choice {
+    width: 300px; padding: 22px 18px; border-radius: 14px; text-align: center;
+    background: rgba(26,15,20,.88); border: 2px solid #8a5a34; color: #f3e9d2; font-size: 18px; line-height: 1.45;
+  }
+  .choice:hover { border-color: #ffd166; }
+  .choice .glyph { font-size: 46px; display: block; margin-bottom: 10px; color: #ffb35c; }
+  .deck-overlay {
+    position: absolute; inset: 52px 0 0 0; background: rgba(8,4,6,.94); z-index: 9;
+    padding: 24px 40px; overflow-y: auto;
+  }
+  .deck-overlay h2 { text-align: center; color: #ffb35c; letter-spacing: .14em; margin-bottom: 18px; }
+  .deck-grid { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; }
+  .deck-grid .card { margin: 0; }
+  .toast {
+    position: absolute; left: 50%; top: 66px; transform: translateX(-50%); z-index: 8;
+    padding: 10px 26px; border-radius: 24px; background: rgba(10,6,8,.92);
+    border: 1px solid #ffd166; color: #ffe9a8; font-size: 18px;
+  }
+  .summary-stats { display: flex; gap: 34px; font-size: 19px; color: #d8c9a8; }
+  .summary-stats b { color: #ffd166; font-size: 27px; display: block; }
+</style>
+</head>
+<body>
+<div id="app" aria-label="EMBERFALL DECK, a roguelike deckbuilder game"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
